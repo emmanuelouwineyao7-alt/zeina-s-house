@@ -1,6 +1,6 @@
 /**
  * Collection & Catalogue Logic
- * Boutique : ZeinaShop
+ * Boutique : ZEINA'S HOUSE
  */
 
 // ==========================================================================

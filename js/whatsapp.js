@@ -1,15 +1,15 @@
 /**
  * Configuration WhatsApp et Génération des Liens
- * Boutique : ZeinaShop
+ * Boutique : ZEINA'S HOUSE
  */
 
 const WHATSAPP_CONFIG = {
   // Numéro de téléphone au format international (sans le '+' ni les espaces)
-  // Par exemple : '221770000000' (Sénégal)
-  phoneNumber: '221770000000',
+  // Par exemple : '92302421'
+  phoneNumber: '92302421',
   
   // Nom de la boutique à utiliser dans les signatures de message
-  shopName: 'ZeinaShop'
+  shopName: 'ZEINA\'S HOUSE'
 };
 
 /**
