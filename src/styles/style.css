@@ -208,6 +208,27 @@ button {
   gap: 16px;
 }
 
+.admin-nav-link {
+  color: var(--text-primary);
+  padding: 8px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.admin-nav-link svg {
+  width: 20px;
+  height: 20px;
+}
+
+.admin-nav-link:hover,
+.admin-nav-link.active {
+  background-color: var(--accent-light);
+  color: var(--accent);
+}
+
 .theme-toggle-btn {
   color: var(--text-primary);
   padding: 8px;

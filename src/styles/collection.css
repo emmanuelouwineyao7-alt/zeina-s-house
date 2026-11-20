@@ -229,7 +229,7 @@
   color: #ffffff;
 }
 
-.tag-niche { background-color: var(--text-primary); }
+.tag-niche { background-color: #2b2b36; color: #ffffff; }
 .tag-luxury { background-color: var(--accent); }
 .tag-oriental { background-color: #8c52ff; }
 
@@ -507,45 +507,6 @@
   font-size: 0.95rem;
   line-height: 1.6;
   margin-bottom: 30px;
-}
-
-/* Olfactory Notes Timeline */
-.modal-notes-section {
-  border-top: 1px solid var(--border-color);
-  padding-top: 24px;
-  margin-bottom: 32px;
-}
-
-.modal-notes-section h4 {
-  font-family: var(--font-title);
-  font-size: 1.1rem;
-  font-weight: 600;
-  margin-bottom: 16px;
-}
-
-.notes-timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.note-item {
-  display: flex;
-  gap: 16px;
-  align-items: flex-start;
-  font-size: 0.9rem;
-}
-
-.note-type {
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--accent);
-  min-width: 60px;
-}
-
-.note-val {
-  color: var(--text-secondary);
 }
 
 .modal-actions-row .btn-whatsapp {

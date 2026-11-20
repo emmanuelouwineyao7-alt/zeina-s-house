@@ -234,7 +234,7 @@
   color: #ffffff;
 }
 
-.tag-niche { background-color: var(--text-primary); }
+.tag-niche { background-color: #2b2b36; color: #ffffff; }
 .tag-luxury { background-color: var(--accent); }
 .tag-oriental { background-color: #8c52ff; }
 
