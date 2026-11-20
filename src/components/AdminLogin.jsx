@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ADMIN_RECOVERY_CODE,
-  setAdminPassword,
-  signInAdmin,
+  resetAdminPassword,
+  startAdminSession,
+  verifyAdminPassword,
 } from '../config/admin.js'
+import { syncLocalCatalogue } from '../data/productStore.js'
 
 export default function AdminLogin({ onSuccess }) {
   const [mode, setMode] = useState('login')
@@ -16,6 +17,7 @@ export default function AdminLogin({ onSuccess }) {
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const switchMode = (nextMode) => {
     setMode(nextMode)
@@ -23,24 +25,28 @@ export default function AdminLogin({ onSuccess }) {
     setNotice('')
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (busy) return
 
-    if (signInAdmin(password)) {
-      setError('')
+    setBusy(true)
+    setError('')
+    const result = await verifyAdminPassword(password)
+    setBusy(false)
+
+    if (result.ok) {
+      startAdminSession(result.token)
+      void syncLocalCatalogue()
       onSuccess()
     } else {
       setError('Mot de passe incorrect. Veuillez réessayer.')
     }
   }
 
-  const handleRecoverySubmit = (event) => {
+  const handleRecoverySubmit = async (event) => {
     event.preventDefault()
+    if (busy) return
 
-    if (recoveryCode.trim() !== ADMIN_RECOVERY_CODE) {
-      setError('Code de récupération incorrect.')
-      return
-    }
     if (!newPassword.trim()) {
       setError('Saisissez un nouveau mot de passe.')
       return
@@ -50,13 +56,21 @@ export default function AdminLogin({ onSuccess }) {
       return
     }
 
-    setAdminPassword(newPassword.trim())
+    setBusy(true)
+    setError('')
+    const result = await resetAdminPassword(recoveryCode, newPassword)
+    setBusy(false)
+
+    if (!result.ok) {
+      setError(result.error || 'Impossible de réinitialiser le mot de passe.')
+      return
+    }
+
     setPassword('')
     setRecoveryCode('')
     setNewPassword('')
     setConfirmPassword('')
     setShowNewPassword(false)
-    setError('')
     setNotice('Mot de passe mis à jour. Vous pouvez maintenant vous connecter.')
     setMode('login')
   }
@@ -146,8 +160,8 @@ export default function AdminLogin({ onSuccess }) {
               <p className="admin-form-error" role="alert">{error}</p>
             )}
 
-            <button type="submit" className="btn btn-primary admin-login-submit">
-              Réinitialiser le mot de passe
+            <button type="submit" className="btn btn-primary admin-login-submit" disabled={busy}>
+              {busy ? 'Réinitialisation...' : 'Réinitialiser le mot de passe'}
             </button>
 
             <button
@@ -192,8 +206,8 @@ export default function AdminLogin({ onSuccess }) {
               <p className="admin-form-error" role="alert">{error}</p>
             )}
 
-            <button type="submit" className="btn btn-primary admin-login-submit">
-              Se connecter
+            <button type="submit" className="btn btn-primary admin-login-submit" disabled={busy}>
+              {busy ? 'Connexion...' : 'Se connecter'}
             </button>
 
             <button

@@ -86,6 +86,12 @@
   margin-top: 4px;
 }
 
+.admin-login-submit:disabled {
+  opacity: 0.6;
+  cursor: wait;
+  transform: none;
+}
+
 .admin-password-wrapper {
   position: relative;
 }
@@ -728,6 +734,10 @@
 
 .admin-toast.success {
   border-left: 4px solid var(--success);
+}
+
+.admin-toast.error {
+  border-left: 4px solid #d64545;
 }
 
 @keyframes admin-toast-in {

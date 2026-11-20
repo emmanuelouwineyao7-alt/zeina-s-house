@@ -3,8 +3,13 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "scripts": {
     "dev": "vite",
+    "server": "node server/index.js",
+    "import-products": "node server/import.js",
     "build": "vite build",
     "preview": "vite preview"
   },

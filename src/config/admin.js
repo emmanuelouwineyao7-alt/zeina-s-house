@@ -1,19 +1,18 @@
 /**
  * Configuration de l'espace administrateur.
  *
- * Attention : cette protection est volontairement simple. Sans backend, le mot
- * de passe est visible dans le code et la session est stockée dans le
- * navigateur. Elle empêche une navigation accidentelle, elle ne constitue pas
- * une sécurité réelle.
+ * La source de vérité est l'API sécurisée (base SQLite). En mode hors ligne,
+ * on retombe sur le mot de passe enregistré dans le navigateur.
  */
-export const ADMIN_PASSWORD = 'admin123'
+const API_BASE = '/api'
+const SESSION_VALUE = 'authenticated'
 
-/** Code secret à connaître pour réinitialiser le mot de passe en cas d'oubli. */
-export const ADMIN_RECOVERY_CODE = 'zeinas2026'
+const DEFAULT_PASSWORD = 'admin123'
+const DEFAULT_RECOVERY_CODE = 'zeinas2026'
 
 export const ADMIN_SESSION_KEY = 'zeinas_admin_session'
-
-export const ADMIN_PASSWORD_KEY = 'zeinas_admin_password'
+const ADMIN_TOKEN_KEY = 'zeinas_admin_token'
+const OFFLINE_PASSWORD_KEY = 'zeinas_admin_password'
 
 export const TAG_OPTIONS = [
   { value: 'luxury', label: 'Luxe' },
@@ -21,7 +20,74 @@ export const TAG_OPTIONS = [
   { value: 'oriental', label: 'Orient' },
 ]
 
-const SESSION_VALUE = 'authenticated'
+function getOfflinePassword() {
+  try {
+    return window.localStorage.getItem(OFFLINE_PASSWORD_KEY) || DEFAULT_PASSWORD
+  } catch {
+    return DEFAULT_PASSWORD
+  }
+}
+
+function setOfflinePassword(password) {
+  try {
+    window.localStorage.setItem(OFFLINE_PASSWORD_KEY, password)
+  } catch {
+    // Mot de passe valable pour la session en cours uniquement.
+  }
+}
+
+async function adminRequest(endpoint, payload) {
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+
+  if (!response.ok) throw new Error('Serveur indisponible')
+  return response.json()
+}
+
+export async function verifyAdminPassword(password) {
+  const value = String(password ?? '').trim()
+
+  try {
+    const data = await adminRequest('/admin/login', { password: value })
+    return { ok: data.ok === true, token: data.token || '' }
+  } catch {
+    return { ok: value === getOfflinePassword(), token: '' }
+  }
+}
+
+export function getAdminToken() {
+  try {
+    return window.sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export async function resetAdminPassword(recoveryCode, newPassword) {
+  const code = String(recoveryCode ?? '').trim()
+  const value = String(newPassword ?? '').trim()
+
+  if (!value) {
+    return { ok: false, error: 'Saisissez un nouveau mot de passe.' }
+  }
+
+  try {
+    const data = await adminRequest('/admin/reset', {
+      recoveryCode: code,
+      newPassword: value,
+    })
+    return { ok: data.ok === true, error: data.error || '' }
+  } catch {
+    if (code !== DEFAULT_RECOVERY_CODE) {
+      return { ok: false, error: 'Code de récupération incorrect.' }
+    }
+    setOfflinePassword(value)
+    return { ok: true }
+  }
+}
 
 export function isAdminAuthenticated() {
   try {
@@ -31,38 +97,28 @@ export function isAdminAuthenticated() {
   }
 }
 
-/** Mot de passe personnalisé enregistré après une réinitialisation, sinon le mot de passe par défaut. */
-export function getAdminPassword() {
-  try {
-    return window.localStorage.getItem(ADMIN_PASSWORD_KEY) || ADMIN_PASSWORD
-  } catch {
-    return ADMIN_PASSWORD
-  }
-}
-
-export function setAdminPassword(password) {
-  try {
-    window.localStorage.setItem(ADMIN_PASSWORD_KEY, password)
-  } catch {
-    // Le mot de passe reste valable pour la session en cours si le stockage est indisponible.
-  }
-}
-
-export function signInAdmin(password) {
-  if (String(password).trim() !== getAdminPassword()) return false
-
+export function startAdminSession(token = '') {
   try {
     window.sessionStorage.setItem(ADMIN_SESSION_KEY, SESSION_VALUE)
+    window.sessionStorage.setItem(ADMIN_TOKEN_KEY, token)
   } catch {
-    // Session impossible (mode privé, stockage désactivé) : on accepte quand même
-    // la connexion pour la durée de la page.
+    // Session impossible : la page reste connectée jusqu'au rechargement.
   }
-  return true
 }
 
 export function signOutAdmin() {
+  const token = getAdminToken()
+
+  if (token) {
+    fetch('/api/admin/logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => {})
+  }
+
   try {
     window.sessionStorage.removeItem(ADMIN_SESSION_KEY)
+    window.sessionStorage.removeItem(ADMIN_TOKEN_KEY)
   } catch {
     // Rien à nettoyer si le stockage est indisponible.
   }

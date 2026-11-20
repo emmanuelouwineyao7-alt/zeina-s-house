@@ -67,35 +67,49 @@ export default function AdminPage({ onLogout }) {
       })
   }, [products, search, tag])
 
-  const handleFormSubmit = (values) => {
-    if (formMode?.product) {
-      const updated = updateProduct(formMode.product.id, values)
+  const handleFormSubmit = async (values) => {
+    try {
+      if (formMode?.product) {
+        const updated = await updateProduct(formMode.product.id, values)
+        setToast({
+          message: `« ${updated?.name || 'Le produit'} » a été mis à jour.`,
+          type: 'success',
+        })
+      } else {
+        const created = await createProduct(values)
+        setToast({
+          message: `« ${created?.name || 'Le produit'} » a été ajouté au catalogue.`,
+          type: 'success',
+        })
+      }
+      setFormMode(null)
+    } catch (error) {
       setToast({
-        message: `« ${updated.name} » a été mis à jour.`,
-        type: 'success',
-      })
-    } else {
-      const created = createProduct(values)
-      setToast({
-        message: `« ${created.name} » a été ajouté au catalogue.`,
-        type: 'success',
+        message: error?.message || 'Impossible d’enregistrer le produit.',
+        type: 'error',
       })
     }
-    setFormMode(null)
   }
 
-  const handleConfirm = () => {
-    if (confirm?.type === 'delete') {
-      deleteProduct(confirm.product.id)
+  const handleConfirm = async () => {
+    try {
+      if (confirm?.type === 'delete') {
+        await deleteProduct(confirm.product.id)
+        setToast({
+          message: `« ${confirm.product.name} » a été supprimé.`,
+          type: 'success',
+        })
+      } else if (confirm?.type === 'reset') {
+        await resetProducts()
+        setToast({ message: 'Le catalogue a été réinitialisé.', type: 'success' })
+      }
+      setConfirm(null)
+    } catch (error) {
       setToast({
-        message: `« ${confirm.product.name} » a été supprimé.`,
-        type: 'success',
+        message: error?.message || 'Impossible d’effectuer cette action.',
+        type: 'error',
       })
-    } else if (confirm?.type === 'reset') {
-      resetProducts()
-      setToast({ message: 'Le catalogue a été réinitialisé.', type: 'success' })
     }
-    setConfirm(null)
   }
 
   const resetFilters = () => {
@@ -267,8 +281,8 @@ export default function AdminPage({ onLogout }) {
         </section>
 
         <p className="admin-storage-note">
-          Les modifications sont enregistrées dans ce navigateur (localStorage) et apparaissent
-          immédiatement dans le catalogue public.
+          Les modifications sont enregistrées sur le serveur local (fichier partagé) et
+          apparaissent dans le catalogue public. Sans serveur, elles restent dans ce navigateur.
         </p>
       </div>
 

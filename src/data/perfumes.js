@@ -3,7 +3,9 @@
  * Les chemins d'images sont construits avec BASE_URL pour fonctionner
  * aussi bien en développement que dans un sous-chemin de déploiement.
  */
-const bottle = (file) => `${import.meta.env.BASE_URL}images/flacons/${file}`
+// `import.meta.env` n'existe que dans Vite : la valeur par défaut permet aussi
+// au serveur Node d'importer ce fichier pour initialiser le catalogue.
+const bottle = (file) => `${import.meta.env?.BASE_URL ?? '/'}images/flacons/${file}`
 
 export const PERFUMES = [
   {

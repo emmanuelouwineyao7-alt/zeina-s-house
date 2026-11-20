@@ -2,3 +2,7 @@ node_modules/
 dist/
 .DS_Store
 *.local
+server/products.json
+server/settings.json
+server/*.db
+.env
