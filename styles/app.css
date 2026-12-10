@@ -1,0 +1,40 @@
+/* ==========================================================================
+   Ajouts spécifiques à la version HTML/CSS/JS (sans React)
+   ========================================================================== */
+
+/* Les pages Collection et À propos compensent la hauteur du header fixe. */
+#app-main.page-padded {
+  padding-top: var(--header-height);
+}
+
+/* Verrouille le défilement pendant l'ouverture d'une modale. */
+body.modal-open {
+  overflow: hidden;
+}
+
+/* Icônes du menu burger (remplace les styles en ligne de l'ancienne version). */
+.burger-menu-btn .close-icon,
+.burger-menu-btn.is-open .menu-icon {
+  display: none;
+}
+
+.burger-menu-btn.is-open .close-icon {
+  display: block;
+}
+
+/* État de focus explicite pour la navigation clavier. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* La modale produit est rendue à la demande : l'état « active » est permanent. */
+#modal-root:empty,
+#overlay-root:empty,
+#toast-root:empty {
+  display: none;
+}

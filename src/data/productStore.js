@@ -1,23 +1,23 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  runTransaction,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore'
 import { useSyncExternalStore } from 'react'
-import { getAdminToken, signOutAdmin } from '../config/admin.js'
+import { auth, db, firebaseConfigured } from '../config/firebase.js'
 import { PERFUMES } from './perfumes.js'
 
-/**
- * Store des produits partagé entre le catalogue public et l'administration.
- *
- * Source de vérité : l'API locale (/api/products) servie par `npm run server`.
- * Le localStorage sert de secours quand le serveur est arrêté et de cache pour
- * un affichage immédiat au chargement.
- */
 const STORAGE_KEY = 'zeinas_products'
-const MIGRATION_KEY = 'zeinas_api_migrated'
-const API_BASE = '/api'
-
+const PRODUCT_COLLECTION = 'products'
+const COUNTER_DOCUMENT = 'settings/catalogue'
 const listeners = new Set()
-
-let products = []
-let apiAvailable = false
-let localCatalogueOnLoad = null
+const productsRef = db ? collection(db, PRODUCT_COLLECTION) : null
 
 const cloneSeed = () => PERFUMES.map((perfume) => ({ ...perfume }))
 
@@ -53,18 +53,11 @@ function readStoredProducts() {
   }
 }
 
-function nextId(existing = products) {
-  return existing.reduce((max, perfume) => {
-    const id = Number(perfume.id)
-    return Number.isFinite(id) && id > max ? id : max
-  }, 0) + 1
-}
-
 function persist() {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(products))
   } catch {
-    // Stockage plein ou indisponible : les changements restent valides en mémoire.
+    // Firestore reste la source de vérité si le cache local est indisponible.
   }
 }
 
@@ -78,6 +71,41 @@ function apply(nextProducts) {
   emit()
 }
 
+function requireDatabase() {
+  if (!firebaseConfigured || !db) {
+    throw new Error('Firebase n’est pas configuré pour ce site.')
+  }
+  if (!auth?.currentUser) {
+    throw new Error('Connectez-vous à l’administration pour modifier les produits.')
+  }
+}
+
+function throwFirestoreError(error) {
+  if (error?.code === 'permission-denied') {
+    throw new Error('Firebase a refusé la modification. Vérifiez les règles Firestore et le compte admin.')
+  }
+  if (error?.code === 'unavailable') {
+    throw new Error('Firebase est inaccessible. Vérifiez votre connexion Internet.')
+  }
+  throw new Error(error?.message || 'Impossible d’enregistrer le produit dans Firebase.')
+}
+
+function nextId() {
+  const counterRef = doc(db, COUNTER_DOCUMENT)
+  const largestProductId = products.reduce(
+    (largest, perfume) => Math.max(largest, Number(perfume.id) || 0),
+    0,
+  )
+
+  return runTransaction(db, async (transaction) => {
+    const counter = await transaction.get(counterRef)
+    const lastId = counter.exists() ? Number(counter.data().lastProductId) || 0 : 0
+    const id = Math.max(lastId, largestProductId) + 1
+    transaction.set(counterRef, { lastProductId: id })
+    return id
+  })
+}
+
 function subscribe(listener) {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -87,97 +115,26 @@ function getSnapshot() {
   return products
 }
 
-async function apiRequest(endpoint, options = {}) {
-  const method = options.method || 'GET'
-  const token = method === 'GET' ? '' : getAdminToken()
+let products = typeof window === 'undefined' ? cloneSeed() : readStoredProducts()
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
+if (productsRef) {
+  onSnapshot(
+    productsRef,
+    (snapshot) => {
+      if (snapshot.empty) {
+        apply(cloneSeed())
+        return
+      }
+
+      const remoteProducts = snapshot.docs
+        .map((item) => normalize(item.data(), Number(item.id)))
+        .sort((a, b) => a.id - b.id)
+      apply(remoteProducts)
     },
-  })
-
-  if (!response.ok) {
-    throw Object.assign(new Error(`Erreur API (${response.status})`), { status: response.status })
-  }
-  return response.status === 204 ? null : response.json()
-}
-
-/** Charge le catalogue partagé. */
-async function loadFromApi() {
-  try {
-    const remote = await apiRequest('/products')
-    apiAvailable = true
-    apply(Array.isArray(remote) ? remote.map(normalize) : cloneSeed())
-  } catch {
-    apiAvailable = false
-  }
-}
-
-/**
- * Pousse vers le serveur le catalogue présent dans le navigateur avant la
- * première connexion à l'API. Nécessite le jeton administrateur, donc appelé
- * juste après une connexion réussie.
- */
-export async function syncLocalCatalogue() {
-  const token = getAdminToken()
-  if (!token || !localCatalogueOnLoad) return
-
-  try {
-    if (window.localStorage.getItem(MIGRATION_KEY) === '1') return
-
-    const local = localCatalogueOnLoad.map((item) => normalize(item))
-    if (JSON.stringify(local) === JSON.stringify(cloneSeed())) {
-      window.localStorage.setItem(MIGRATION_KEY, '1')
-      return
-    }
-
-    const remote = await apiRequest('/products')
-    if (JSON.stringify(remote.map(normalize)) !== JSON.stringify(cloneSeed())) {
-      window.localStorage.setItem(MIGRATION_KEY, '1')
-      return
-    }
-
-    const imported = await apiRequest('/products/import', {
-      method: 'POST',
-      body: JSON.stringify({ products: local }),
-    })
-    apply(Array.isArray(imported) ? imported.map(normalize) : local)
-    window.localStorage.setItem(MIGRATION_KEY, '1')
-  } catch {
-    // On réessaiera lors de la prochaine connexion.
-  }
-}
-
-products = typeof window === 'undefined' ? cloneSeed() : readStoredProducts()
-localCatalogueOnLoad = products.map((item) => ({ ...item }))
-
-if (typeof window !== 'undefined') {
-  // Nettoie les anciennes données qui contiennent encore le champ « notes ».
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (raw && JSON.parse(raw).some((item) => item && 'notes' in item)) persist()
-  } catch {
-    // Données illisibles : elles ont déjà été remplacées par le seed.
-  }
-
-  // Synchronise les onglets d'un même navigateur (le serveur gère les autres navigateurs).
-  window.addEventListener('storage', (event) => {
-    if (event.key !== STORAGE_KEY) return
-    const local = readStoredProducts()
-    if (apiAvailable) return
-    apply(local)
-  })
-
-  loadFromApi()
-
-  // Rafraîchit périodiquement pour voir les changements faits ailleurs.
-  window.setInterval(() => {
-    if (document.visibilityState === 'visible') refreshProducts()
-  }, 10000)
+    (error) => {
+      console.error('Lecture Firestore impossible:', error)
+    },
+  )
 }
 
 export function useProducts() {
@@ -188,95 +145,90 @@ export function getProductById(id) {
   return products.find((perfume) => perfume.id === Number(id)) || null
 }
 
-export async function refreshProducts() {
+export async function initializeProductCatalogue() {
+  requireDatabase()
+
   try {
-    const remote = await apiRequest('/products')
-    apiAvailable = true
-    if (Array.isArray(remote)) apply(remote.map(normalize))
-  } catch {
-    apiAvailable = false
+    const snapshot = await getDocs(productsRef)
+    if (!snapshot.empty) return
+
+    const seed = cloneSeed()
+    const batch = writeBatch(db)
+    seed.forEach((product) => {
+      batch.set(doc(db, PRODUCT_COLLECTION, String(product.id)), normalize(product))
+    })
+    batch.set(doc(db, COUNTER_DOCUMENT), {
+      lastProductId: seed.reduce((largest, product) => Math.max(largest, product.id), 0),
+    })
+    await batch.commit()
+  } catch (error) {
+    throwFirestoreError(error)
   }
 }
 
 export async function createProduct(values) {
-  const id = nextId()
-  const payload = normalize({ ...values, id }, id)
+  requireDatabase()
 
   try {
-    const created = await apiRequest('/products', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
-    apiAvailable = true
-    apply([...products, normalize(created, id)])
+    const id = await nextId()
+    const created = normalize({ ...values, id }, id)
+    await setDoc(doc(db, PRODUCT_COLLECTION, String(id)), created)
+    apply([...products, created])
     return created
   } catch (error) {
-    if (error?.status === 401) {
-      signOutAdmin()
-      throw new Error('Session expirée. Reconnectez-vous à l’espace administrateur.')
-    }
-    apiAvailable = false
-    apply([...products, payload])
-    return payload
+    throwFirestoreError(error)
   }
 }
 
 export async function updateProduct(id, values) {
+  requireDatabase()
   const numericId = Number(id)
   if (!products.some((perfume) => perfume.id === numericId)) return null
 
   try {
-    const updated = await apiRequest(`/products/${numericId}`, {
-      method: 'PUT',
-      body: JSON.stringify(values),
-    })
-    apiAvailable = true
-    apply(products.map((perfume) => (perfume.id === numericId ? normalize(updated, numericId) : perfume)))
-    return updated
-  } catch (error) {
-    if (error?.status === 401) {
-      signOutAdmin()
-      throw new Error('Session expirée. Reconnectez-vous à l’espace administrateur.')
-    }
-    apiAvailable = false
     const updated = normalize({ ...values, id: numericId }, numericId)
+    await updateDoc(doc(db, PRODUCT_COLLECTION, String(numericId)), updated)
     apply(products.map((perfume) => (perfume.id === numericId ? updated : perfume)))
     return updated
+  } catch (error) {
+    throwFirestoreError(error)
   }
 }
 
 export async function deleteProduct(id) {
+  requireDatabase()
   const numericId = Number(id)
   if (!products.some((perfume) => perfume.id === numericId)) return false
 
   try {
-    await apiRequest(`/products/${numericId}`, { method: 'DELETE' })
-    apiAvailable = true
+    await deleteDoc(doc(db, PRODUCT_COLLECTION, String(numericId)))
     apply(products.filter((perfume) => perfume.id !== numericId))
     return true
   } catch (error) {
-    if (error?.status === 401) {
-      signOutAdmin()
-      throw new Error('Session expirée. Reconnectez-vous à l’espace administrateur.')
-    }
-    apiAvailable = false
-    apply(products.filter((perfume) => perfume.id !== numericId))
-    return true
+    throwFirestoreError(error)
   }
 }
 
 export async function resetProducts() {
+  requireDatabase()
+
   try {
-    const fresh = await apiRequest('/products/reset', { method: 'POST' })
-    apiAvailable = true
-    apply(Array.isArray(fresh) ? fresh.map(normalize) : cloneSeed())
+    const snapshot = await getDocs(productsRef)
+    const seed = cloneSeed()
+    const batch = writeBatch(db)
+
+    snapshot.docs.forEach((item) => batch.delete(item.ref))
+    seed.forEach((product) => {
+      batch.set(doc(db, PRODUCT_COLLECTION, String(product.id)), normalize(product))
+    })
+    batch.set(doc(db, COUNTER_DOCUMENT), {
+      lastProductId: seed.reduce((largest, product) => Math.max(largest, product.id), 0),
+    })
+
+    await batch.commit()
+    apply(seed)
   } catch (error) {
-    if (error?.status === 401) {
-      signOutAdmin()
-      throw new Error('Session expirée. Reconnectez-vous à l’espace administrateur.')
-    }
-    apiAvailable = false
-    apply(cloneSeed())
+    throwFirestoreError(error)
   }
 }
 

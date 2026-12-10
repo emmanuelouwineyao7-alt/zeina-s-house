@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { SearchIcon } from '../components/Icons.jsx'
-import ConfirmDialog from '../components/ConfirmDialog.jsx'
-import ProductForm from '../components/ProductForm.jsx'
-import { TAG_OPTIONS } from '../config/admin.js'
+import { SearchIcon } from '../../components/Icons.jsx'
+import ConfirmDialog from '../../components/ConfirmDialog.jsx'
+import ProductForm from '../../components/ProductForm.jsx'
+import { TAG_OPTIONS } from '../../config/admin.js'
 import {
   createProduct,
   deleteProduct,
   resetProducts,
   updateProduct,
   useProducts,
-} from '../data/productStore.js'
-import { formatPrice } from '../utils/format.js'
+} from '../../data/productStore.js'
+import { formatPrice } from '../../utils/format.js'
 
 const TAG_CLASSES = {
   luxury: 'tag-luxury',
@@ -19,7 +19,7 @@ const TAG_CLASSES = {
   oriental: 'tag-oriental',
 }
 
-export default function AdminPage({ onLogout }) {
+export default function DashboardPage({ onLogout }) {
   const products = useProducts()
   const [search, setSearch] = useState('')
   const [tag, setTag] = useState('all')

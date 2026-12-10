@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Collection | ZEINA'S HOUSE</title>
+    <meta name="description" content="Parcourez la collection de parfums de luxe et de niche ZEINA'S HOUSE : recherche, filtres et fiches détaillées." />
+    <script src="../js/theme.js"></script>
+    <link rel="stylesheet" href="../styles/style.css" />
+    <link rel="stylesheet" href="../styles/components.css" />
+    <link rel="stylesheet" href="../styles/collection.css" />
+    <link rel="stylesheet" href="../styles/app.css" />
+  </head>
+  <body data-page="collection">
+    <div id="header-root"></div>
+    <main id="app-main">
+      <section class="collection-hero slide-up">
+        <div class="container">
+          <h1 class="collection-title">Notre Collection Exclusive</h1>
+          <p class="collection-desc">Parcourez notre galerie d'essences d'exception, alliant élégance occidentale et mysticisme oriental.</p>
+        </div>
+      </section>
+
+      <section class="filter-section container" id="filters-container">
+        <div class="search-bar-wrapper">
+          <span id="collection-search-icon"></span>
+          <input type="text" id="search-input" placeholder="Rechercher un parfum, une marque ou une note..." aria-label="Rechercher un parfum" autocomplete="off" />
+        </div>
+        <div class="filters-row">
+          <div class="select-wrapper">
+            <select id="brand-select" aria-label="Filtrer par marque">
+              <option value="all">Toutes les marques</option>
+              <!-- Les marques sont insérées depuis le catalogue. -->
+            </select>
+          </div>
+          <div class="select-wrapper">
+            <select id="sort-select" aria-label="Trier les parfums">
+              <option value="default">Tri par défaut</option>
+              <option value="price-asc">Prix : croissant</option>
+              <option value="price-desc">Prix : décroissant</option>
+            </select>
+          </div>
+        </div>
+        <div class="family-tags" id="family-tags-container">
+          <button type="button" class="tag-chip active" data-action="set-family" data-family="all">Tous</button>
+          <button type="button" class="tag-chip" data-action="set-family" data-family="Boisé">Boisé</button>
+          <button type="button" class="tag-chip" data-action="set-family" data-family="Floral">Floral</button>
+          <button type="button" class="tag-chip" data-action="set-family" data-family="Oriental">Oriental</button>
+          <button type="button" class="tag-chip" data-action="set-family" data-family="Ambré">Ambré</button>
+          <button type="button" class="tag-chip" data-action="set-family" data-family="Chypré">Chypré</button>
+          <button type="button" class="tag-chip" data-action="set-family" data-family="Fougère">Fougère</button>
+        </div>
+      </section>
+
+      <section class="products-section container">
+        <div class="results-count" id="results-count"></div>
+        <div class="products-grid" id="products-grid"></div>
+      </section>
+    </main>
+    <div id="footer-root"></div>
+    <div id="fab-root"></div>
+
+    <div id="modal-root"></div>
+    <div id="overlay-root"></div>
+    <div id="toast-root"></div>
+
+    <script src="../js/data.js" defer></script>
+    <script src="../js/icons.js" defer></script>
+    <script src="../js/utils.js" defer></script>
+    <script src="../js/store.js" defer></script>
+    <script src="../js/components.js" defer></script>
+    <script src="../js/core.js" defer></script>
+    <script src="../js/collection.js" defer></script>
+  </body>
+</html>

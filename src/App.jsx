@@ -3,7 +3,7 @@ import Layout from './components/Layout.jsx'
 import HomePage from './pages/HomePage.jsx'
 import CollectionPage from './pages/CollectionPage.jsx'
 import AboutPage from './pages/AboutPage.jsx'
-import AdminPage from './pages/AdminPage.jsx'
+import DashboardPage from './pages/admin/DashboardPage.jsx'
 import AdminGuard from './components/AdminGuard.jsx'
 
 export default function App() {
@@ -17,7 +17,7 @@ export default function App() {
           path="/admin"
           element={
             <AdminGuard>
-              <AdminPage />
+              <DashboardPage />
             </AdminGuard>
           }
         />
