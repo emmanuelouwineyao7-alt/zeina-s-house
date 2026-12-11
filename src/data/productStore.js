@@ -1,24 +1,10 @@
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDocs,
-  onSnapshot,
-  runTransaction,
-  setDoc,
-  updateDoc,
-  writeBatch,
-} from 'firebase/firestore'
 import { useSyncExternalStore } from 'react'
-import { auth, db, firebaseConfigured } from '../config/firebase.js'
+import { supabase, supabaseConfigured } from '../config/supabase.js'
 import { PERFUMES } from './perfumes.js'
 
 const STORAGE_KEY = 'zeinas_products'
-const PRODUCT_COLLECTION = 'products'
-const COUNTER_DOCUMENT = 'settings/catalogue'
+const PRODUCT_TABLE = 'products'
 const listeners = new Set()
-const productsRef = db ? collection(db, PRODUCT_COLLECTION) : null
-
 const cloneSeed = () => PERFUMES.map((perfume) => ({ ...perfume }))
 
 const toText = (value, fallback = '') =>
@@ -41,13 +27,9 @@ function readStoredProducts() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return cloneSeed()
-
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return cloneSeed()
-
-    return parsed
-      .filter((item) => item && typeof item === 'object' && item.name)
-      .map((item, index) => normalize(item, index + 1))
+    return parsed.map((item, index) => normalize(item, index + 1))
   } catch {
     return cloneSeed()
   }
@@ -57,88 +39,86 @@ function persist() {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(products))
   } catch {
-    // Firestore reste la source de vérité si le cache local est indisponible.
+    // Supabase reste la source de vérité si le cache local est indisponible.
   }
-}
-
-function emit() {
-  listeners.forEach((listener) => listener())
 }
 
 function apply(nextProducts) {
   products = nextProducts
   persist()
-  emit()
+  listeners.forEach((listener) => listener())
 }
 
-function requireDatabase() {
-  if (!firebaseConfigured || !db) {
-    throw new Error('Firebase n’est pas configuré pour ce site.')
-  }
-  if (!auth?.currentUser) {
-    throw new Error('Connectez-vous à l’administration pour modifier les produits.')
+function requireSupabase() {
+  if (!supabaseConfigured || !supabase) {
+    throw new Error('Supabase n’est pas configuré pour ce site.')
   }
 }
 
-function throwFirestoreError(error) {
-  if (error?.code === 'permission-denied') {
-    throw new Error('Firebase a refusé la modification. Vérifiez les règles Firestore et le compte admin.')
+function throwSupabaseError(error) {
+  if (error?.code === '42501' || error?.message?.includes('row-level security')) {
+    throw new Error('Supabase a refusé la modification. Vérifiez les règles SQL et le compte admin.')
   }
-  if (error?.code === 'unavailable') {
-    throw new Error('Firebase est inaccessible. Vérifiez votre connexion Internet.')
+  if (error?.code === 'PGRST205' || error?.code === '42P01') {
+    throw new Error('La table products est introuvable. Exécutez le fichier supabase/schema.sql.')
   }
-  throw new Error(error?.message || 'Impossible d’enregistrer le produit dans Firebase.')
+  throw new Error(error?.message || 'Impossible d’enregistrer le produit dans Supabase.')
 }
 
-function nextId() {
-  const counterRef = doc(db, COUNTER_DOCUMENT)
-  const largestProductId = products.reduce(
-    (largest, perfume) => Math.max(largest, Number(perfume.id) || 0),
-    0,
-  )
+async function loadProducts() {
+  if (!supabase) return
 
-  return runTransaction(db, async (transaction) => {
-    const counter = await transaction.get(counterRef)
-    const lastId = counter.exists() ? Number(counter.data().lastProductId) || 0 : 0
-    const id = Math.max(lastId, largestProductId) + 1
-    transaction.set(counterRef, { lastProductId: id })
-    return id
-  })
-}
+  const { data, error } = await supabase
+    .from(PRODUCT_TABLE)
+    .select('*')
+    .order('id')
 
-function subscribe(listener) {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+  if (error) {
+    console.error('Lecture Supabase impossible:', error)
+    return
+  }
 
-function getSnapshot() {
-  return products
+  apply(data.map((item) => normalize(item)))
 }
 
 let products = typeof window === 'undefined' ? cloneSeed() : readStoredProducts()
 
-if (productsRef) {
-  onSnapshot(
-    productsRef,
-    (snapshot) => {
-      if (snapshot.empty) {
-        apply(cloneSeed())
-        return
-      }
+if (supabase) {
+  void loadProducts()
 
-      const remoteProducts = snapshot.docs
-        .map((item) => normalize(item.data(), Number(item.id)))
-        .sort((a, b) => a.id - b.id)
-      apply(remoteProducts)
-    },
-    (error) => {
-      console.error('Lecture Firestore impossible:', error)
-    },
-  )
+  const channel = supabase
+    .channel('public-products')
+    .on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: PRODUCT_TABLE,
+    }, () => {
+      void loadProducts()
+    })
+    .subscribe()
+
+  if (typeof window !== 'undefined') {
+    window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadProducts()
+    }, 10000)
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', () => {
+      void supabase.removeChannel(channel)
+    }, { once: true })
+  }
 }
 
 export function useProducts() {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    () => products,
+    () => products,
+  )
 }
 
 export function getProductById(id) {
@@ -146,90 +126,87 @@ export function getProductById(id) {
 }
 
 export async function initializeProductCatalogue() {
-  requireDatabase()
+  requireSupabase()
+  const { data, error } = await supabase.from(PRODUCT_TABLE).select('id').limit(1)
+  if (error) throwSupabaseError(error)
+  if (data.length > 0) return
 
-  try {
-    const snapshot = await getDocs(productsRef)
-    if (!snapshot.empty) return
+  const seed = cloneSeed().map((perfume) => {
+    const product = normalize(perfume)
+    delete product.id
+    return product
+  })
+  const { error: insertError } = await supabase.from(PRODUCT_TABLE).insert(seed)
+  if (insertError) throwSupabaseError(insertError)
 
-    const seed = cloneSeed()
-    const batch = writeBatch(db)
-    seed.forEach((product) => {
-      batch.set(doc(db, PRODUCT_COLLECTION, String(product.id)), normalize(product))
-    })
-    batch.set(doc(db, COUNTER_DOCUMENT), {
-      lastProductId: seed.reduce((largest, product) => Math.max(largest, product.id), 0),
-    })
-    await batch.commit()
-  } catch (error) {
-    throwFirestoreError(error)
-  }
+  await loadProducts()
 }
 
 export async function createProduct(values) {
-  requireDatabase()
+  requireSupabase()
+  const payload = normalize(values)
+  delete payload.id
 
-  try {
-    const id = await nextId()
-    const created = normalize({ ...values, id }, id)
-    await setDoc(doc(db, PRODUCT_COLLECTION, String(id)), created)
-    apply([...products, created])
-    return created
-  } catch (error) {
-    throwFirestoreError(error)
-  }
+  const { data, error } = await supabase
+    .from(PRODUCT_TABLE)
+    .insert(payload)
+    .select()
+    .single()
+
+  if (error) throwSupabaseError(error)
+  const created = normalize(data)
+  apply([...products, created].sort((a, b) => a.id - b.id))
+  return created
 }
 
 export async function updateProduct(id, values) {
-  requireDatabase()
+  requireSupabase()
   const numericId = Number(id)
   if (!products.some((perfume) => perfume.id === numericId)) return null
 
-  try {
-    const updated = normalize({ ...values, id: numericId }, numericId)
-    await updateDoc(doc(db, PRODUCT_COLLECTION, String(numericId)), updated)
-    apply(products.map((perfume) => (perfume.id === numericId ? updated : perfume)))
-    return updated
-  } catch (error) {
-    throwFirestoreError(error)
-  }
+  const payload = normalize({ ...values, id: numericId }, numericId)
+  const { data, error } = await supabase
+    .from(PRODUCT_TABLE)
+    .update(payload)
+    .eq('id', numericId)
+    .select()
+    .single()
+
+  if (error) throwSupabaseError(error)
+  const updated = normalize(data, numericId)
+  apply(products.map((perfume) => (perfume.id === numericId ? updated : perfume)))
+  return updated
 }
 
 export async function deleteProduct(id) {
-  requireDatabase()
+  requireSupabase()
   const numericId = Number(id)
   if (!products.some((perfume) => perfume.id === numericId)) return false
 
-  try {
-    await deleteDoc(doc(db, PRODUCT_COLLECTION, String(numericId)))
-    apply(products.filter((perfume) => perfume.id !== numericId))
-    return true
-  } catch (error) {
-    throwFirestoreError(error)
-  }
+  const { error } = await supabase.from(PRODUCT_TABLE).delete().eq('id', numericId)
+  if (error) throwSupabaseError(error)
+  apply(products.filter((perfume) => perfume.id !== numericId))
+  return true
 }
 
 export async function resetProducts() {
-  requireDatabase()
+  requireSupabase()
+  const maxSeedId = Math.max(...PERFUMES.map((perfume) => Number(perfume.id)))
 
-  try {
-    const snapshot = await getDocs(productsRef)
-    const seed = cloneSeed()
-    const batch = writeBatch(db)
+  const { error: deleteError } = await supabase
+    .from(PRODUCT_TABLE)
+    .delete()
+    .gt('id', maxSeedId)
+  if (deleteError) throwSupabaseError(deleteError)
 
-    snapshot.docs.forEach((item) => batch.delete(item.ref))
-    seed.forEach((product) => {
-      batch.set(doc(db, PRODUCT_COLLECTION, String(product.id)), normalize(product))
-    })
-    batch.set(doc(db, COUNTER_DOCUMENT), {
-      lastProductId: seed.reduce((largest, product) => Math.max(largest, product.id), 0),
-    })
-
-    await batch.commit()
-    apply(seed)
-  } catch (error) {
-    throwFirestoreError(error)
+  for (const perfume of cloneSeed()) {
+    const { error } = await supabase
+      .from(PRODUCT_TABLE)
+      .upsert(normalize(perfume))
+    if (error) throwSupabaseError(error)
   }
+
+  await loadProducts()
 }
 
 export { STORAGE_KEY }

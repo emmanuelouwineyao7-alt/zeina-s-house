@@ -14,14 +14,18 @@ export default function AdminGuard({ children }) {
 
   useEffect(() => {
     let active = true
+    let currentUserId = null
 
     const unsubscribe = watchAdminSession((user) => {
       if (!user) {
+        currentUserId = null
         setAuthenticated(false)
         setChecking(false)
         return
       }
 
+      if (currentUserId === user.id) return
+      currentUserId = user.id
       setChecking(true)
       setError('')
       initializeProductCatalogue()

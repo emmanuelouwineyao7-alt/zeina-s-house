@@ -1,10 +1,4 @@
-import {
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signOut,
-} from 'firebase/auth'
-import { auth, firebaseConfigured } from './firebase.js'
+import { supabase, supabaseConfigured } from './supabase.js'
 
 export const TAG_OPTIONS = [
   { value: 'luxury', label: 'Luxe' },
@@ -13,56 +7,67 @@ export const TAG_OPTIONS = [
 ]
 
 function getAuthError(error) {
-  if (error?.code === 'auth/invalid-credential') {
+  if (error?.message?.includes('Invalid login credentials')) {
     return 'E-mail ou mot de passe incorrect.'
   }
-  if (error?.code === 'auth/operation-not-allowed') {
-    return 'Activez la connexion par e-mail et mot de passe dans Firebase.'
+  if (error?.message?.includes('Email not confirmed')) {
+    return 'Confirmez votre adresse e-mail avant de vous connecter.'
   }
-  if (error?.code === 'auth/network-request-failed') {
-    return 'Firebase est inaccessible. Vérifiez votre connexion Internet.'
+  if (error?.message?.includes('fetch')) {
+    return 'Supabase est inaccessible. Vérifiez votre connexion Internet.'
   }
-  if (error?.code === 'auth/too-many-requests') {
-    return 'Trop de tentatives. Réessayez plus tard.'
-  }
-  return 'Impossible de se connecter à Firebase. Vérifiez la configuration du projet.'
+  return error?.message || 'Connexion Supabase impossible. Vérifiez la configuration.'
 }
 
 export async function verifyAdminPassword(email, password) {
-  if (!firebaseConfigured) {
-    return { ok: false, error: 'La configuration Firebase du site est manquante.' }
+  if (!supabaseConfigured) {
+    return { ok: false, error: 'La configuration Supabase du site est manquante.' }
   }
 
-  try {
-    await signInWithEmailAndPassword(auth, email.trim(), password)
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, error: getAuthError(error) }
-  }
+  const { error } = await supabase.auth.signInWithPassword({
+    email: email.trim(),
+    password,
+  })
+
+  return error ? { ok: false, error: getAuthError(error) } : { ok: true }
 }
 
 export async function resetAdminPassword(email) {
-  if (!firebaseConfigured) {
-    return { ok: false, error: 'La configuration Firebase du site est manquante.' }
+  if (!supabaseConfigured) {
+    return { ok: false, error: 'La configuration Supabase du site est manquante.' }
   }
 
-  try {
-    await sendPasswordResetEmail(auth, email.trim())
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, error: getAuthError(error) }
-  }
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}#/admin`,
+  })
+
+  return error ? { ok: false, error: getAuthError(error) } : { ok: true }
 }
 
 export function watchAdminSession(onChange, onError) {
-  if (!auth) {
+  if (!supabase) {
     onChange(null)
     return () => {}
   }
 
-  return onAuthStateChanged(auth, onChange, onError)
+  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+    onChange(session?.user || null)
+  })
+
+  supabase.auth.getSession().then(({ data: sessionData, error }) => {
+    if (error) {
+      onError(error)
+      return
+    }
+    onChange(sessionData.session?.user || null)
+  })
+
+  return () => data.subscription.unsubscribe()
 }
 
 export async function signOutAdmin() {
-  if (auth) await signOut(auth)
+  if (!supabase) return
+
+  const { error } = await supabase.auth.signOut()
+  if (error) throw new Error(getAuthError(error))
 }
