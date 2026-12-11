@@ -263,9 +263,28 @@ button {
 
 .burger-menu-btn {
   display: none;
+  width: 44px;
+  height: 44px;
   color: var(--text-primary);
   padding: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 50%;
+  background-color: var(--bg-secondary);
   z-index: 1100;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.burger-menu-btn:hover,
+.burger-menu-btn:focus-visible {
+  border-color: var(--accent);
+  background-color: var(--accent-light);
+}
+
+.burger-menu-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .burger-menu-btn svg {
@@ -599,7 +618,7 @@ button {
   }
   
   .burger-menu-btn {
-    display: block;
+    display: flex;
   }
   
   .footer-grid {
@@ -628,5 +647,45 @@ button {
   .floating-whatsapp svg {
     width: 24px;
     height: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .logo {
+    gap: 4px;
+    font-size: 1.4rem;
+    letter-spacing: 1px;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .admin-nav-link,
+  .theme-toggle-btn,
+  .burger-menu-btn {
+    padding: 6px;
+  }
+
+  .mobile-nav {
+    width: min(85%, 320px);
+    height: 100dvh;
+    padding: calc(88px + env(safe-area-inset-top)) 28px 32px;
+  }
+
+  .btn {
+    min-height: 44px;
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+
+  .floating-whatsapp {
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
   }
 }

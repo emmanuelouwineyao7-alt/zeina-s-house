@@ -13,6 +13,33 @@ create table if not exists public.products (
 
 alter table public.products enable row level security;
 
+create table if not exists public.admin_users (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+
+alter table public.admin_users enable row level security;
+
+create or replace function public.is_catalog_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.admin_users
+    where user_id = auth.uid()
+  );
+$$;
+
+revoke all on function public.is_catalog_admin() from public;
+grant execute on function public.is_catalog_admin() to authenticated;
+
+insert into public.admin_users (user_id)
+values ('03e468fe-1511-43f4-a44f-7cbe3a26a33f')
+on conflict (user_id) do nothing;
+
 drop policy if exists "Anyone can view products" on public.products;
 create policy "Anyone can view products"
   on public.products for select
@@ -22,17 +49,21 @@ drop policy if exists "Admin can add products" on public.products;
 create policy "Admin can add products"
   on public.products for insert
   to authenticated
-  with check (auth.uid() = '03e468fe-1511-43f4-a44f-7cbe3a26a33f'::uuid);
+  with check (public.is_catalog_admin());
 
 drop policy if exists "Admin can edit products" on public.products;
 create policy "Admin can edit products"
   on public.products for update
   to authenticated
-  using (auth.uid() = '03e468fe-1511-43f4-a44f-7cbe3a26a33f'::uuid)
-  with check (auth.uid() = '03e468fe-1511-43f4-a44f-7cbe3a26a33f'::uuid);
+  using (public.is_catalog_admin())
+  with check (public.is_catalog_admin());
 
 drop policy if exists "Admin can delete products" on public.products;
 create policy "Admin can delete products"
   on public.products for delete
   to authenticated
-  using (auth.uid() = '03e468fe-1511-43f4-a44f-7cbe3a26a33f'::uuid);
+  using (public.is_catalog_admin());
+
+grant select on table public.products to anon, authenticated;
+grant insert, update, delete on table public.products to authenticated;
+grant usage, select on sequence public.products_id_seq to authenticated;

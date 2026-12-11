@@ -571,3 +571,57 @@
     font-size: 1.8rem;
   }
 }
+
+@media (max-width: 480px) {
+  .collection-hero {
+    padding: 44px 0;
+    margin-bottom: 28px;
+  }
+
+  .collection-title {
+    font-size: 1.8rem;
+  }
+
+  .collection-desc {
+    font-size: 0.92rem;
+  }
+
+  .family-tags {
+    gap: 8px;
+  }
+
+  .tag-chip {
+    padding: 7px 13px;
+    font-size: 0.78rem;
+  }
+
+  .products-grid {
+    gap: 18px;
+  }
+
+  .modal-content {
+    width: calc(100% - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+
+  .modal-image-col {
+    padding: 20px;
+  }
+
+  .modal-image-col img {
+    max-height: 180px;
+  }
+
+  .modal-info-col {
+    padding: 22px 18px;
+  }
+
+  .modal-name {
+    padding-right: 24px;
+    font-size: 1.55rem;
+  }
+
+  .modal-price {
+    font-size: 1.5rem;
+  }
+}

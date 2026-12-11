@@ -387,3 +387,53 @@
     font-size: 1rem;
   }
 }
+
+@media (max-width: 480px) {
+  .about-hero {
+    padding: 56px 0;
+    margin-bottom: 36px;
+  }
+
+  .about-subtitle {
+    font-size: 0.75rem;
+    letter-spacing: 2.5px;
+  }
+
+  .about-title {
+    font-size: 1.9rem;
+  }
+
+  .about-tagline {
+    font-size: 0.95rem;
+  }
+
+  .story-section {
+    margin-bottom: 56px;
+  }
+
+  .story-content {
+    font-size: 1rem;
+    text-align: left;
+  }
+
+  .values-section {
+    padding: 56px 0;
+    margin-bottom: 56px;
+  }
+
+  .value-card {
+    padding: 28px 20px;
+  }
+
+  .contact-section {
+    margin-bottom: 64px;
+  }
+
+  .contact-grid {
+    gap: 32px;
+  }
+
+  .map-mockup {
+    height: 240px;
+  }
+}

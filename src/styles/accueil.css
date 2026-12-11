@@ -368,7 +368,7 @@
 @media (max-width: 768px) {
   .hero {
     height: 80vh;
-    min-height: 500px;
+    min-height: 460px;
   }
   
   .hero-title {
@@ -396,7 +396,66 @@
   }
   
   .trust-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
+  }
+
+  .trust-card {
+    padding: 22px 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero {
+    height: 78vh;
+    min-height: 460px;
+  }
+
+  .hero-title {
+    font-size: clamp(2rem, 9vw, 2.4rem);
+  }
+
+  .hero-subtitle {
+    font-size: 0.75rem;
+    letter-spacing: 2.5px;
+  }
+
+  .hero-cta {
+    flex-direction: column;
+    align-items: stretch;
+    max-width: 320px;
+  }
+
+  .about-brief,
+  .favorites {
+    padding: 64px 0;
+  }
+
+  .section-header {
+    margin-bottom: 36px;
+  }
+
+  .product-details {
+    padding: 18px;
+  }
+
+  .product-bottom {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .product-actions {
+    width: 100%;
+  }
+
+  .product-actions > * {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 359px) {
+  .trust-grid {
+    grid-template-columns: 1fr;
   }
 }
