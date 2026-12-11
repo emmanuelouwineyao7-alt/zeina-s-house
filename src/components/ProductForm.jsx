@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TAG_OPTIONS } from '../config/admin.js'
 import { FAMILIES, PRODUCT_IMAGE_OPTIONS } from '../data/perfumes.js'
 
@@ -28,7 +28,7 @@ const toFormState = (product) => {
   }
 }
 
-const validate = (form) => {
+const validate = (form, hasImageFile) => {
   const errors = {}
 
   if (!form.name.trim()) errors.name = 'Le nom est obligatoire.'
@@ -38,7 +38,7 @@ const validate = (form) => {
   if (!Number.isFinite(Number(form.price)) || Number(form.price) <= 0) {
     errors.price = 'Saisissez un prix supérieur à 0.'
   }
-  if (!form.image.trim()) errors.image = 'Choisissez une image.'
+  if (!form.image.trim() && !hasImageFile) errors.image = 'Choisissez une image.'
   if (!TAG_OPTIONS.some((option) => option.value === form.tag)) {
     errors.tag = 'Choisissez une catégorie valide.'
   }
@@ -49,6 +49,21 @@ const validate = (form) => {
 export default function ProductForm({ product, onSubmit, onCancel }) {
   const [form, setForm] = useState(() => toFormState(product))
   const [errors, setErrors] = useState({})
+  const [imageFile, setImageFile] = useState(null)
+  const [imagePreview, setImagePreview] = useState('')
+  const [saving, setSaving] = useState(false)
+  const fileInput = useRef(null)
+
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreview('')
+      return undefined
+    }
+
+    const previewUrl = URL.createObjectURL(imageFile)
+    setImagePreview(previewUrl)
+    return () => URL.revokeObjectURL(previewUrl)
+  }, [imageFile])
 
   const setField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }))
@@ -74,24 +89,55 @@ export default function ProductForm({ product, onSubmit, onCancel }) {
     }
   }, [onCancel])
 
-  const handleSubmit = (event) => {
-    event.preventDefault()
+  const handleImageChange = (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
 
-    const nextErrors = validate(form)
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setErrors((current) => ({ ...current, image: 'Choisissez une image JPG, PNG ou WEBP.' }))
+      event.target.value = ''
+      return
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setErrors((current) => ({ ...current, image: 'La photo ne doit pas dépasser 5 Mo.' }))
+      event.target.value = ''
+      return
+    }
+
+    setImageFile(file)
+    setErrors((current) => {
+      const next = { ...current }
+      delete next.image
+      return next
+    })
+    event.target.value = ''
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    if (saving) return
+
+    const nextErrors = validate(form, Boolean(imageFile))
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
-    onSubmit({
-      name: form.name.trim(),
-      brand: form.brand.trim(),
-      family: form.family,
-      size: form.size.trim(),
-      price: Number(form.price),
-      image: form.image,
-      tag: form.tag,
-      tagLabel: TAG_OPTIONS.find((option) => option.value === form.tag).label,
-      description: form.description.trim(),
-    })
+    setSaving(true)
+    try {
+      await onSubmit({
+        name: form.name.trim(),
+        brand: form.brand.trim(),
+        family: form.family,
+        size: form.size.trim(),
+        price: Number(form.price),
+        image: imageFile ? '' : form.image,
+        tag: form.tag,
+        tagLabel: TAG_OPTIONS.find((option) => option.value === form.tag).label,
+        description: form.description.trim(),
+      }, imageFile)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const fieldClass = (field) => `admin-field${errors[field] ? ' has-error' : ''}`
@@ -210,14 +256,21 @@ export default function ProductForm({ product, onSubmit, onCancel }) {
               <h3 className="admin-section-title">Visuel</h3>
               <div className="admin-image-picker">
                 <div className="admin-image-preview">
-                  <img src={form.image} alt="Aperçu du flacon sélectionné" />
+                  <img src={imagePreview || form.image} alt="Aperçu du flacon sélectionné" />
                 </div>
                 <label className={fieldClass('image')}>
                   <span className="admin-field-label">Flacon *</span>
                   <select
                     value={form.image}
-                    onChange={(event) => setField('image', event.target.value)}
+                    onChange={(event) => {
+                      setImageFile(null)
+                      if (fileInput.current) fileInput.current.value = ''
+                      setField('image', event.target.value)
+                    }}
                   >
+                    {!PRODUCT_IMAGE_OPTIONS.some((option) => option.value === form.image) && (
+                      <option value={form.image}>Image actuelle</option>
+                    )}
                     {PRODUCT_IMAGE_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>{option.label}</option>
                     ))}
@@ -225,6 +278,18 @@ export default function ProductForm({ product, onSubmit, onCancel }) {
                   {errors.image && <span className="admin-field-error">{errors.image}</span>}
                 </label>
               </div>
+              <label className="admin-field admin-image-upload">
+                <span className="admin-field-label">Importer une nouvelle photo</span>
+                <input
+                  ref={fileInput}
+                  className="admin-file-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleImageChange}
+                />
+                <span className="admin-field-hint">JPG, PNG ou WEBP, 5 Mo maximum.</span>
+                {imageFile && <span className="admin-field-hint">Sélectionnée : {imageFile.name}</span>}
+              </label>
             </section>
 
             <section className="admin-form-section">
@@ -245,8 +310,10 @@ export default function ProductForm({ product, onSubmit, onCancel }) {
             <button type="button" className="btn btn-outline" onClick={onCancel}>
               Annuler
             </button>
-            <button type="submit" className="btn btn-primary">
-              {product ? 'Enregistrer les modifications' : 'Créer le produit'}
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving
+                ? (imageFile ? 'Téléversement et enregistrement...' : 'Enregistrement...')
+                : (product ? 'Enregistrer les modifications' : 'Créer le produit')}
             </button>
           </div>
         </form>

@@ -4,6 +4,13 @@ import { PERFUMES } from './perfumes.js'
 
 const STORAGE_KEY = 'zeinas_products'
 const PRODUCT_TABLE = 'products'
+const IMAGE_BUCKET = 'product-images'
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024
+const IMAGE_EXTENSIONS = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+}
 const listeners = new Set()
 const cloneSeed = () => PERFUMES.map((perfume) => ({ ...perfume }))
 
@@ -125,8 +132,45 @@ export function getProductById(id) {
   return products.find((perfume) => perfume.id === Number(id)) || null
 }
 
+export async function uploadProductImage(file) {
+  requireSupabase()
+
+  const extension = IMAGE_EXTENSIONS[file?.type]
+  if (!extension) {
+    throw new Error('Choisissez une image JPG, PNG ou WEBP.')
+  }
+  if (file.size > MAX_IMAGE_SIZE) {
+    throw new Error('La photo ne doit pas dépasser 5 Mo.')
+  }
+
+  const filePath = `${Date.now()}-${crypto.randomUUID()}.${extension}`
+  const { error } = await supabase.storage
+    .from(IMAGE_BUCKET)
+    .upload(filePath, file, {
+      cacheControl: '31536000',
+      contentType: file.type,
+      upsert: false,
+    })
+
+  if (error) {
+    if (error.message?.includes('row-level security') || error.message?.includes('not allowed')) {
+      throw new Error('Supabase a refusé la photo. Vérifiez les règles du bucket product-images.')
+    }
+    throw new Error(error.message || 'Impossible de téléverser la photo.')
+  }
+
+  const { data } = supabase.storage.from(IMAGE_BUCKET).getPublicUrl(filePath)
+  return data.publicUrl
+}
+
 export async function initializeProductCatalogue() {
   requireSupabase()
+  const { data: isAdmin, error: adminError } = await supabase.rpc('is_catalog_admin')
+  if (adminError) throwSupabaseError(adminError)
+  if (!isAdmin) {
+    throw new Error('Ce compte n’a pas accès à l’administration.')
+  }
+
   const { data, error } = await supabase.from(PRODUCT_TABLE).select('id').limit(1)
   if (error) throwSupabaseError(error)
   if (data.length > 0) return

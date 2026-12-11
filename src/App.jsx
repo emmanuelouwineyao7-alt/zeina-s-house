@@ -4,6 +4,7 @@ import HomePage from './pages/HomePage.jsx'
 import CollectionPage from './pages/CollectionPage.jsx'
 import AboutPage from './pages/AboutPage.jsx'
 import DashboardPage from './pages/admin/DashboardPage.jsx'
+import AdminUsersPage from './pages/admin/AdminUsersPage.jsx'
 import AdminGuard from './components/AdminGuard.jsx'
 
 export default function App() {
@@ -18,6 +19,14 @@ export default function App() {
           element={
             <AdminGuard>
               <DashboardPage />
+            </AdminGuard>
+          }
+        />
+        <Route
+          path="/admin/administrateurs"
+          element={
+            <AdminGuard>
+              <AdminUsersPage />
             </AdminGuard>
           }
         />

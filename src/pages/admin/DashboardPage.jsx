@@ -9,6 +9,7 @@ import {
   deleteProduct,
   resetProducts,
   updateProduct,
+  uploadProductImage,
   useProducts,
 } from '../../data/productStore.js'
 import { formatPrice } from '../../utils/format.js'
@@ -67,16 +68,20 @@ export default function DashboardPage({ onLogout }) {
       })
   }, [products, search, tag])
 
-  const handleFormSubmit = async (values) => {
+  const handleFormSubmit = async (values, imageFile) => {
     try {
+      const productValues = imageFile
+        ? { ...values, image: await uploadProductImage(imageFile) }
+        : values
+
       if (formMode?.product) {
-        const updated = await updateProduct(formMode.product.id, values)
+        const updated = await updateProduct(formMode.product.id, productValues)
         setToast({
           message: `« ${updated?.name || 'Le produit'} » a été mis à jour.`,
           type: 'success',
         })
       } else {
-        const created = await createProduct(values)
+        const created = await createProduct(productValues)
         setToast({
           message: `« ${created?.name || 'Le produit'} » a été ajouté au catalogue.`,
           type: 'success',
@@ -127,6 +132,9 @@ export default function DashboardPage({ onLogout }) {
             <p className="admin-page-subtitle">Gérez les parfums de votre catalogue.</p>
           </div>
           <div className="admin-topbar-actions">
+            <Link to="/admin/administrateurs" className="admin-top-link">
+              Gérer les administrateurs
+            </Link>
             <Link to="/" className="admin-top-link">Voir le site</Link>
             <button type="button" className="admin-top-link" onClick={onLogout}>
               Déconnexion

@@ -44,6 +44,28 @@ export async function resetAdminPassword(email) {
   return error ? { ok: false, error: getAuthError(error) } : { ok: true }
 }
 
+export async function createAdminUser(email, password) {
+  if (!supabaseConfigured || !supabase) {
+    throw new Error('La configuration Supabase du site est manquante.')
+  }
+
+  const { data, error } = await supabase.functions.invoke('create-admin', {
+    body: { email: email.trim(), password },
+  })
+
+  if (error) {
+    if (error.context instanceof Response) {
+      const response = await error.context.json()
+      throw new Error(response.error || error.message)
+    }
+    throw new Error(error.message || 'Impossible de créer le compte administrateur.')
+  }
+
+  if (!data?.ok) {
+    throw new Error(data?.error || 'Impossible de créer le compte administrateur.')
+  }
+}
+
 export function watchAdminSession(onChange, onError) {
   if (!supabase) {
     onChange(null)

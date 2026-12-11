@@ -1,0 +1,4 @@
+project_id = "zeina-s-house"
+
+[functions.create-admin]
+verify_jwt = true

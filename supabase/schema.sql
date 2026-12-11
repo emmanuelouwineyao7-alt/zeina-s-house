@@ -40,6 +40,8 @@ insert into public.admin_users (user_id)
 values ('03e468fe-1511-43f4-a44f-7cbe3a26a33f')
 on conflict (user_id) do nothing;
 
+grant select, insert, delete on table public.admin_users to service_role;
+
 drop policy if exists "Anyone can view products" on public.products;
 create policy "Anyone can view products"
   on public.products for select
@@ -67,3 +69,37 @@ create policy "Admin can delete products"
 grant select on table public.products to anon, authenticated;
 grant insert, update, delete on table public.products to authenticated;
 grant usage, select on sequence public.products_id_seq to authenticated;
+
+insert into storage.buckets (
+  id,
+  name,
+  public,
+  file_size_limit,
+  allowed_mime_types
+)
+values (
+  'product-images',
+  'product-images',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Public can view product images" on storage.objects;
+create policy "Public can view product images"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'product-images');
+
+drop policy if exists "Admins can upload product images" on storage.objects;
+create policy "Admins can upload product images"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'product-images'
+    and public.is_catalog_admin()
+  );
